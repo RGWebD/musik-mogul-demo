@@ -6,8 +6,10 @@ export const sound = {
   get on() { return on },
   set(v) { on = v; if (v) wake(); document.documentElement.classList.toggle('sound-on', v); dispatchEvent(new CustomEvent('sound', { detail: v })) }
 };
+export const session = t => { try { if (navigator.audioSession) navigator.audioSession.type = t } catch {} };
 export function wake() {
   if (ctx) { ctx.resume(); return ctx }
+  session('playback'); // iPhone: play even when the side switch is on silent
   ctx = new (window.AudioContext || window.webkitAudioContext)();
   const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -16; comp.ratio.value = 5;
   an = ctx.createAnalyser(); an.fftSize = 512; buf = new Uint8Array(an.fftSize);

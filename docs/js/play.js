@@ -1,4 +1,4 @@
-import { play, wake, now, midi, sound } from './audio.js';
+import { play, wake, now, midi, sound, session } from './audio.js';
 import { energy } from './strings.js'; import { load, save, staff } from './riff.js';
 const $$ = (s, r = document) => [...r.querySelectorAll(s)], buzz = v => energy.v = Math.min(1, energy.v + v);
 // ---------- piano keyboard, with a voice for each instrument
@@ -50,7 +50,7 @@ export function colorkeys(root) { const v = root.dataset.voice || 'piano'; $$('b
 // ---------- sing a note. The microphone is read on this device only; nothing is recorded or sent.
 export function pitch(root) {
   const go = root.querySelector('.go'), say = root.querySelector('[aria-live]'), cv = root.querySelector('canvas'), c = cv.getContext('2d'), T = [[60, 'C'], [64, 'E'], [67, 'G'], [72, 'high C']]; let st, ac, an, buf, k = 0, held = 0, trail = [], live = false;
-  const stop = m => { live = false; st?.getTracks().forEach(t => t.stop()); st = null; ac?.close(); ac = null; go.textContent = 'Start singing'; if (m) say.textContent = m };
+  const stop = m => { live = false; session('playback'); st?.getTracks().forEach(t => t.stop()); st = null; ac?.close(); ac = null; go.textContent = 'Start singing'; if (m) say.textContent = m };
   const f0 = () => { an.getFloatTimeDomainData(buf); let e = 0; for (const v of buf) e += v * v; if (e / buf.length < .00012) return 0; const sr = ac.sampleRate, lo = sr / 900 | 0, hi = sr / 75 | 0, n = buf.length - hi; let best = 0, at = 0, arr = []; for (let l = lo; l < hi; l++) { let s = 0, a = 0, b = 0; for (let i = 0; i < n; i += 2) { s += buf[i] * buf[i + l]; a += buf[i] ** 2; b += buf[i + l] ** 2 } s /= Math.sqrt(a * b) || 1; arr[l] = s; if (s > best) { best = s; at = l } } if (best < .82) return 0; for (let l = lo + 1; l < at; l++) if (arr[l] > best * .94 && arr[l] > arr[l - 1] && arr[l] >= arr[l + 1]) { at = l; break } return sr / at };
   const paint = (trail, held) => { const D = Math.min(2, devicePixelRatio), W = cv.clientWidth, H = cv.clientHeight; if (cv.width !== Math.round(W * D) || cv.height !== Math.round(H * D)) { cv.width = Math.round(W * D); cv.height = Math.round(H * D) } c.setTransform(D, 0, 0, D, 0, 0); c.clearRect(0, 0, W, H); c.strokeStyle = 'rgba(255,255,255,.35)'; c.lineWidth = 1.5; for (let i = -2; i <= 2; i++) { c.beginPath(); c.moveTo(0, H / 2 + i * H * .18); c.lineTo(W, H / 2 + i * H * .18); c.stroke() } c.fillStyle = `rgba(0,174,239,${.18 + held / 90})`; c.fillRect(0, H / 2 - H * .055, W, H * .11); c.lineWidth = 6; c.lineCap = 'round'; c.strokeStyle = '#ea1fe0'; c.beginPath(); let pen = false; trail.forEach((o, i) => { if (o === null) { pen = false; return } const x = i / 150 * W * .92, y = H / 2 - o * H * .09; pen ? c.lineTo(x, y) : c.moveTo(x, y); pen = true }); c.stroke(); };
   const idle = Array.from({ length: 150 }, (_, i) => i < 8 ? null : Math.cos(i / 9) * 3.6 * Math.exp(-i / 34) + Math.sin(i / 3.1) * .12); new ResizeObserver(() => live || paint(trail.length ? trail : idle, 12)).observe(cv);
@@ -60,6 +60,6 @@ export function pitch(root) {
     paint(trail, held);
     if (held > 38) { held = 0; trail = []; buzz(1); k++; if (k === T.length) { k = 0;[60, 64, 67, 72].forEach((n, i) => play('piano', n, .6, now() + i * .09)); stop('You sang the whole chord. Come show us in person.') } else ask() }
   };
-  go.addEventListener('click', async () => { if (live) return stop('Stopped. The microphone is off.'); try { st = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true } }) } catch { say.textContent = 'We need your microphone for this one. Nothing is recorded or sent.'; return } wake(); ac = new AudioContext(); an = ac.createAnalyser(); an.fftSize = 2048; buf = new Float32Array(2048); ac.createMediaStreamSource(st).connect(an); k = 0; held = 0; trail = []; live = true; go.textContent = 'Stop'; ask(); loop() });
+  go.addEventListener('click', async () => { if (live) return stop('Stopped. The microphone is off.'); session('play-and-record'); try { st = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true } }) } catch { session('playback'); say.textContent = 'We need your microphone for this one. Nothing is recorded or sent.'; return } wake(); ac = new AudioContext(); an = ac.createAnalyser(); an.fftSize = 2048; buf = new Float32Array(2048); ac.createMediaStreamSource(st).connect(an); k = 0; held = 0; trail = []; live = true; go.textContent = 'Stop'; ask(); loop() });
   addEventListener('pagehide', () => stop())
 }
